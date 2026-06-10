@@ -38,7 +38,7 @@ services:
     container_name: nginx_server
     restart: unless-stopped
     ports:
-      - "8000:80"
+      - "7100:80"
     volumes:
       - ../be-laravel-smartpresence:/var/www
       - ./nginx/default.conf:/etc/nginx/conf.d/default.conf
@@ -54,11 +54,7 @@ services:
       dockerfile: Dockerfile
     container_name: react_frontend_smartpresence
     ports:
-      - "3000:3000"
-    volumes:
-      - ../fe-react-smartpresence:/app
-      - /app/node_modules
-    command: npm run dev
+      - "7101:80"
     networks:
       - app-network
 
@@ -73,7 +69,7 @@ services:
       MYSQL_PASSWORD: secret
       MYSQL_USER: smartpresence
     ports:
-      - "3307:3306"
+      - "7102:3306"
     volumes:
       - mysql_data:/var/lib/mysql
     networks:
@@ -85,9 +81,42 @@ services:
     container_name: redis_cache
     restart: unless-stopped
     ports:
-      - "6379:6379"
+      - "7103:6379"
     networks:
       - app-network
+
+  # MINIO STORAGE
+  minio:
+    image: minio/minio:latest
+    container_name: minio_storage
+    restart: unless-stopped
+    ports:
+      - "7104:9000"
+      - "7105:9001"
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadminpassword
+    command: server /data --console-address ":9001"
+    volumes:
+      - minio_data:/data
+    networks:
+      - app-network
+
+  # MINIO SETUP (Create default bucket)
+  minio-setup:
+    image: minio/mc
+    container_name: minio_setup
+    depends_on:
+      - minio
+    networks:
+      - app-network
+    entrypoint: >
+      /bin/sh -c "
+      /usr/bin/mc alias set myminio http://minio:9000 minioadmin minioadminpassword;
+      /usr/bin/mc mb myminio/smartpresence --ignore-existing;
+      /usr/bin/mc anonymous set public myminio/smartpresence;
+      exit 0;
+      "
 
 # NETWORK & VOLUME
 networks:
@@ -96,3 +125,4 @@ networks:
 
 volumes:
   mysql_data:
+  minio_data:
